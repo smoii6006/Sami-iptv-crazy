@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
     <application
         android:allowBackup="false"
-        android:label="SAMI IPTV – Crazy Edition"
+        android:label="SAMI KORA"
         android:icon="@drawable/ic_sami"
         android:banner="@drawable/tv_banner"
         android:appCategory="video"
