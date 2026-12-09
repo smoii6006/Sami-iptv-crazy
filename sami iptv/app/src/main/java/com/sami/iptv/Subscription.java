@@ -1,6 +1,6 @@
 package com.sami.iptv;
 
 public class Subscription {
-    public String id="", name="", type="m3u", url="", host="", username="", password="";
+    public String id="", name="", type="xtream", url="", host="", username="", password="";
     public Subscription() {}
 }

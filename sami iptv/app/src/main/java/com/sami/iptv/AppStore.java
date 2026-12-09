@@ -54,8 +54,13 @@ public class AppStore {
         String raw=decrypt(prefs.getString("subscriptions_enc",""));
         if(raw.isEmpty()) return new ArrayList<>();
         Type t=new TypeToken<ArrayList<Subscription>>(){}.getType();
-        try { ArrayList<Subscription> a=gson.fromJson(raw,t); return a==null?new ArrayList<>():a; }
-        catch(Exception e){return new ArrayList<>();}
+        try {
+            ArrayList<Subscription> a=gson.fromJson(raw,t);
+            if(a==null)return new ArrayList<>();
+            boolean removed=a.removeIf(s->s==null||!"xtream".equals(s.type));
+            if(removed)saveSubscriptions(a);
+            return a;
+        } catch(Exception e){return new ArrayList<>();}
     }
     public void saveSubscriptions(ArrayList<Subscription> list) {
         prefs.edit().putString("subscriptions_enc",encrypt(gson.toJson(list))).apply();

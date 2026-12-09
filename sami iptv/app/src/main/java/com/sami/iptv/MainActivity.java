@@ -6,6 +6,9 @@ import android.app.ProgressDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.text.InputType;
+import android.view.inputmethod.EditorInfo;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.Gravity;
@@ -14,16 +17,12 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
 import com.google.gson.Gson;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.Response;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends Activity {
     private static final int GREEN=Color.rgb(0,200,120), BG=Color.rgb(8,13,11), PANEL=Color.rgb(17,27,22);
@@ -34,7 +33,9 @@ public class MainActivity extends Activity {
     private LinearLayout root, body, header;
     private ProgressDialog progress;
     private String currentTab="home", activeCategory="الكل", activeSubscriptionName="";
-    private String weatherText="الرياض · جاري تحميل الطقس", prayerText="جاري تحميل مواقيت الصلاة";
+    private String weatherText="الرياض · جاري تحميل الطقس";
+    private final String[] prayerNames={"الفجر","الظهر","العصر","المغرب","العشاء"};
+    private String[] prayerValues={"--:--","--:--","--:--","--:--","--:--"};
     private boolean showFavorites=false, alphabetical=false;
     private String pendingLocalSubscriptionId="";
     private final Runnable clockTick=new Runnable(){@Override public void run(){
@@ -58,37 +59,45 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER_VERTICAL); t.setIncludeFontPadding(true); return t;
     }
     private LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w,h);}
+    private GradientDrawable buttonBackground(int color, boolean focused) {
+        GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(14);
+        d.setStroke(focused?3:1,focused?0xFF55F0B0:0xFF263B31); return d;
+    }
+    private void paintButton(Button b, boolean focused) {
+        b.setBackground(buttonBackground(focused?0xFF087A50:PANEL,focused));
+        b.setTextColor(focused?Color.WHITE:0xFFEAF5EF);
+        b.setElevation(focused?5f:0f);
+    }
     private Button btn(String s,Runnable action) {
         Button b=new Button(this); b.setText(s); b.setAllCaps(false); b.setTextSize(16);
-        b.setTextColor(Color.WHITE); b.setMinHeight(54); b.setFocusable(true); b.setPadding(18,8,18,8);
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(PANEL));
-        b.setOnFocusChangeListener((v,f)->b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(f?GREEN:PANEL)));
+        b.setTextColor(Color.WHITE); b.setMinHeight(54); b.setFocusable(true); b.setFocusableInTouchMode(true); b.setPadding(18,8,18,8);
+        paintButton(b,false);
+        b.setOnFocusChangeListener((v,f)->paintButton(b,f||b.isSelected()));
+        b.setOnHoverListener((v,event)->{ if(event.getAction()==android.view.MotionEvent.ACTION_HOVER_ENTER)paintButton(b,true); else if(event.getAction()==android.view.MotionEvent.ACTION_HOVER_EXIT)paintButton(b,b.hasFocus()||b.isSelected()); return false; });
         b.setOnClickListener(v->action.run()); return b;
     }
+    private void markNav(Button b, boolean active) { b.setSelected(active); paintButton(b,active||b.hasFocus()); }
     private void showShell(String title) {
         root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(28,18,28,18); root.setBackgroundColor(BG);
         setContentView(root);
         header=new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL); header.setOrientation(LinearLayout.HORIZONTAL);
-        TextView brand=label("SAMI IPTV",27,GREEN); brand.setTypeface(null,Typeface.BOLD);
+        TextView brand=label("SAMI KORA",27,GREEN); brand.setTypeface(null,Typeface.BOLD);
         header.addView(brand,new LinearLayout.LayoutParams(0,60,1));
         TextView clock=label("",19,Color.WHITE); clock.setId(9001); header.addView(clock,lp(130,60));
         root.addView(header,lp(-1,60));
-        LinearLayout nav=new LinearLayout(this); nav.setOrientation(LinearLayout.HORIZONTAL);
-        nav.addView(btn("الرئيسية",()->showHome()),lp(-2,54));
-        nav.addView(btn("مباشر",()->showLive()),lp(-2,54));
-        nav.addView(btn("مسلسلات",()->showSeries()),lp(-2,54));
-        nav.addView(btn("أفلام",()->showMovies()),lp(-2,54));
-        nav.addView(btn("بحث",()->search()),lp(-2,54));
-        nav.addView(btn("الاشتراكات",()->manageSubscriptions()),lp(-2,54));
-        nav.addView(btn("تحديث",()->loadActiveSubscription()),lp(-2,54));
-        root.addView(nav,lp(-1,58));
+        LinearLayout nav=new LinearLayout(this); nav.setOrientation(LinearLayout.HORIZONTAL); nav.setGravity(Gravity.CENTER_VERTICAL);
+        String[] navNames={"الرئيسية","مباشر","مسلسلات","أفلام","بحث","الاشتراكات","تحديث"};
+        Runnable[] navActions={()->showHome(),()->showLive(),()->showSeries(),()->showMovies(),()->search(),()->manageSubscriptions(),()->loadActiveSubscription()};
+        String[] navKeys={"home","live","series","movies","search","subscriptions","refresh"};
+        for(int i=0;i<navNames.length;i++){ Button item=btn(navNames[i],navActions[i]); markNav(item,currentTab.equals(navKeys[i])); LinearLayout.LayoutParams np=lp(-2,54); np.rightMargin=7; nav.addView(item,np); }
+        root.addView(nav,lp(-1,62));
         body=new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL);
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         handler.removeCallbacks(clockTick); handler.post(clockTick);
     }
     private void sectionTitle(String s) {
         TextView t=label(s,21,Color.WHITE); t.setTypeface(null,Typeface.BOLD);
-        LinearLayout.LayoutParams p=lp(-1,48); p.topMargin=8; body.addView(t,p);
+        LinearLayout.LayoutParams p=lp(-1,54); p.topMargin=16; p.bottomMargin=7; body.addView(t,p);
     }
     private String formatRiyadhTime() {
         java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("hh:mm a",new Locale("ar"));
@@ -96,7 +105,7 @@ public class MainActivity extends Activity {
         return f.format(new java.util.Date());
     }
     private void loadInfo() {
-        InfoService.load((w,p)->runOnUiThread(()->{weatherText=w;prayerText=p;if(currentTab.equals("home"))showHome();}));
+        InfoService.load((w,times)->runOnUiThread(()->{weatherText=w;prayerValues=times;if(currentTab.equals("home"))showHome();}));
     }
     private void loadActiveSubscription() {
         ArrayList<Subscription> all=store.subscriptions();
@@ -110,7 +119,7 @@ public class MainActivity extends Activity {
     }
     private void loadSubscription(Subscription s) {
         activeSubscriptionName=s.name;
-        String endpoint="xtream".equals(s.type)?s.host:s.url;
+        String endpoint=s.host;
         if(isLocalEndpoint(endpoint) && android.os.Build.VERSION.SDK_INT>=37 &&
             checkSelfPermission("android.permission.ACCESS_LOCAL_NETWORK")!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
             pendingLocalSubscriptionId=s.id;
@@ -120,15 +129,7 @@ public class MainActivity extends Activity {
         setBusy(true,"جارٍ تحميل القنوات والأفلام والمسلسلات...");
         new Thread(()->{
             try {
-                Catalog result;
-                if("xtream".equals(s.type)) result=new XtreamClient(s).loadCatalog();
-                else {
-                    OkHttpClient http=new OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS).readTimeout(40,TimeUnit.SECONDS).build();
-                    Request req=new Request.Builder().url(s.url).header("User-Agent","SAMI-IPTV/2.0").build();
-                    String data;
-                    try(Response r=http.newCall(req).execute()){if(!r.isSuccessful()||r.body()==null)throw new Exception("HTTP "+r.code());data=r.body().string();}
-                    result=PlaylistParser.parse(data);
-                }
+                Catalog result=new XtreamClient(s).loadCatalog();
                 runOnUiThread(()->{catalog=result;applySavedOrders();setBusy(false,null);showHome();});
             } catch(Exception e){runOnUiThread(()->{setBusy(false,null);message("تعذر تحميل الاشتراك",e.getMessage());showHome();});}
         }).start();
@@ -161,20 +162,46 @@ public class MainActivity extends Activity {
     }
     private void showHome() {
         currentTab="home";showShell("الرئيسية");
-        LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setPadding(18,12,18,12);
-        info.setBackgroundColor(PANEL);
-        info.addView(label(weatherText,18,Color.WHITE),lp(-1,38));
-        info.addView(label(prayerText,14,0xFFB9D0C3),lp(-1,48));
-        body.addView(info,lp(-1,-2));
+        LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setPadding(22,18,22,18);
+        info.setBackground(buttonBackground(PANEL,false));
+        TextView weather=label(weatherText,20,Color.WHITE); weather.setTypeface(null,Typeface.BOLD);
+        info.addView(weather,lp(-1,48));
+        TextView prayerHeading=label("مواقيت الصلاة اليوم",17,0xFF9BE9C6); prayerHeading.setTypeface(null,Typeface.BOLD);
+        LinearLayout.LayoutParams ph=lp(-1,38); ph.topMargin=8; info.addView(prayerHeading,ph);
+        LinearLayout prayerRow=new LinearLayout(this); prayerRow.setOrientation(LinearLayout.HORIZONTAL); prayerRow.setGravity(Gravity.CENTER);
+        int next=nextPrayerIndex();
+        for(int i=0;i<prayerNames.length;i++){
+            LinearLayout tile=new LinearLayout(this); tile.setOrientation(LinearLayout.VERTICAL); tile.setGravity(Gravity.CENTER);
+            tile.setPadding(8,12,8,12); tile.setBackground(buttonBackground(i==next?0xFF087A50:0xFF1B2922,i==next));
+            TextView pn=label(prayerNames[i],17,Color.WHITE); pn.setGravity(Gravity.CENTER); pn.setTypeface(null,Typeface.BOLD);
+            TextView pt=label(prayerValues[i],19,Color.WHITE); pt.setGravity(Gravity.CENTER);
+            tile.addView(pn,lp(-1,34)); tile.addView(pt,lp(-1,38));
+            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,88,1); tp.setMargins(5,4,5,4); prayerRow.addView(tile,tp);
+        }
+        LinearLayout.LayoutParams pr=lp(-1,100); pr.topMargin=4; info.addView(prayerRow,pr);
+        if(next>=0){ TextView upcoming=label("الصلاة القادمة: "+prayerNames[next],15,0xFF9BE9C6); LinearLayout.LayoutParams up=lp(-1,32); up.topMargin=5; info.addView(upcoming,up); }
+        LinearLayout.LayoutParams infoLp=lp(-1,-2); infoLp.bottomMargin=18; body.addView(info,infoLp);
         sectionTitle("أحدث الأفلام المضافة");
         addHorizontalItems(body,latest(catalog.movies,10));
         sectionTitle("أحدث المسلسلات المضافة");
         addHorizontalItems(body,latest(catalog.series,10));
         if(catalog.live.isEmpty()&&catalog.movies.isEmpty()&&catalog.series.isEmpty()) {
-            TextView empty=label("ابدأ بإضافة اشتراك M3U أو Xtream Codes من زر الاشتراكات.",18,0xFFB9D0C3);
+            TextView empty=label("ابدأ بإضافة اشتراك Xtream Codes من زر الاشتراكات.",18,0xFFB9D0C3);
             body.addView(empty,lp(-1,90));
             body.addView(btn("إضافة اشتراك",()->manageSubscriptions()),lp(300,60));
         } else body.addView(label("الاشتراك الحالي: "+activeSubscriptionName,13,0xFF8FA99A),lp(-1,38));
+    }
+    private int nextPrayerIndex() {
+        try {
+            java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("HH:mm",Locale.US);
+            f.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Riyadh"));
+            String now=f.format(new java.util.Date());
+            for(int i=0;i<prayerValues.length;i++){
+                String value=prayerValues[i]==null?"":prayerValues[i].trim();
+                if(value.length()>=5 && value.substring(0,5).compareTo(now)>0)return i;
+            }
+        } catch(Exception ignored) {}
+        return 0;
     }
     private ArrayList<MediaEntry> latest(ArrayList<MediaEntry> src,int max) {
         ArrayList<MediaEntry> a=new ArrayList<>(src);
@@ -438,26 +465,24 @@ public class MainActivity extends Activity {
         }).show();
     }
     private void addSubscription() {
-        LinearLayout form=new LinearLayout(this);form.setPadding(16,8,16,8);form.setOrientation(LinearLayout.VERTICAL);
-        EditText name=new EditText(this);name.setHint("اسم الاشتراك");form.addView(name);
-        RadioGroup rg=new RadioGroup(this);rg.setOrientation(RadioGroup.HORIZONTAL);
-        RadioButton m3u=new RadioButton(this);m3u.setText("M3U URL");m3u.setId(1);
-        RadioButton xt=new RadioButton(this);xt.setText("Xtream Codes");xt.setId(2);
-        rg.addView(m3u);rg.addView(xt);rg.check(1);form.addView(rg);
-        EditText url=new EditText(this);url.setHint("رابط M3U");form.addView(url);
-        EditText host=new EditText(this);host.setHint("Server URL مثل http://host:port");form.addView(host);
-        EditText user=new EditText(this);user.setHint("اسم المستخدم");form.addView(user);
-        EditText pass=new EditText(this);pass.setHint("كلمة المرور");pass.setInputType(129);form.addView(pass);
-        Runnable vis=()->{boolean isM=rg.getCheckedRadioButtonId()==1;url.setVisibility(isM?View.VISIBLE:View.GONE);host.setVisibility(isM?View.GONE:View.VISIBLE);user.setVisibility(isM?View.GONE:View.VISIBLE);pass.setVisibility(isM?View.GONE:View.VISIBLE);};
-        rg.setOnCheckedChangeListener((g,id)->vis.run());vis.run();
-        new AlertDialog.Builder(this).setTitle("إضافة اشتراك").setView(form)
+        LinearLayout form=new LinearLayout(this); form.setPadding(22,14,22,14); form.setOrientation(LinearLayout.VERTICAL);
+        TextView hint=label("أدخل بيانات Xtream Codes بالترتيب",15,0xFF087A50); hint.setTypeface(null,Typeface.BOLD); form.addView(hint,lp(-1,42));
+        EditText host=new EditText(this); host.setId(View.generateViewId()); host.setSingleLine(true); host.setHint("رابط السيرفر (Server URL)");
+        host.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI); host.setImeOptions(EditorInfo.IME_ACTION_NEXT); form.addView(host,lp(-1,58));
+        EditText user=new EditText(this); user.setId(View.generateViewId()); user.setSingleLine(true); user.setHint("اسم المستخدم (Username)");
+        user.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD); user.setImeOptions(EditorInfo.IME_ACTION_NEXT); form.addView(user,lp(-1,58));
+        EditText pass=new EditText(this); pass.setId(View.generateViewId()); pass.setSingleLine(true); pass.setHint("كلمة المرور (Password)");
+        pass.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD); pass.setImeOptions(EditorInfo.IME_ACTION_DONE); form.addView(pass,lp(-1,58));
+        host.setNextFocusDownId(user.getId()); user.setNextFocusDownId(pass.getId());
+        host.setOnEditorActionListener((v,action,event)->{if(action==EditorInfo.IME_ACTION_NEXT){user.requestFocus();return true;}return false;});
+        user.setOnEditorActionListener((v,action,event)->{if(action==EditorInfo.IME_ACTION_NEXT){pass.requestFocus();return true;}return false;});
+        pass.setOnEditorActionListener((v,action,event)->{if(action==EditorInfo.IME_ACTION_DONE){((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(pass.getWindowToken(),0);return true;}return false;});
+        new AlertDialog.Builder(this).setTitle("إضافة اشتراك Xtream Codes").setView(form)
             .setPositiveButton("حفظ واتصال",(d,w)->{
-                Subscription s=new Subscription();s.id=UUID.randomUUID().toString();s.name=name.getText().toString().trim();
-                if(s.name.isEmpty())s.name="اشتراك "+(store.subscriptions().size()+1);
-                if(rg.getCheckedRadioButtonId()==1){s.type="m3u";s.url=url.getText().toString().trim();if(s.url.isEmpty()){message("بيانات ناقصة","أدخل رابط M3U.");return;}}
-                else {s.type="xtream";s.host=host.getText().toString().trim();s.username=user.getText().toString().trim();s.password=pass.getText().toString();
-                    if(s.host.isEmpty()||s.username.isEmpty()||s.password.isEmpty()){message("بيانات ناقصة","أكمل بيانات Xtream Codes.");return;}}
-                ArrayList<Subscription> a=store.subscriptions();a.add(s);store.saveSubscriptions(a);store.setActiveSubscriptionId(s.id);loadSubscription(s);
+                Subscription sub=new Subscription(); sub.id=UUID.randomUUID().toString(); sub.name="اشتراك "+(store.subscriptions().size()+1);
+                sub.type="xtream"; sub.host=host.getText().toString().trim(); sub.username=user.getText().toString().trim(); sub.password=pass.getText().toString();
+                if(sub.host.isEmpty()||sub.username.isEmpty()||sub.password.isEmpty()){message("بيانات ناقصة","أدخل رابط السيرفر واسم المستخدم وكلمة المرور بالترتيب.");return;}
+                ArrayList<Subscription> all=store.subscriptions(); all.add(sub); store.saveSubscriptions(all); store.setActiveSubscriptionId(sub.id); loadSubscription(sub);
             }).setNegativeButton("إلغاء",null).show();
     }
 }
