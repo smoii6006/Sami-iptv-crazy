@@ -1,0 +1,7 @@
+<resources>
+    <color name="sami_bg">#080D0B</color>
+    <color name="sami_panel">#111B16</color>
+    <color name="sami_green">#00C878</color>
+    <color name="sami_white">#F4FFF8</color>
+    <color name="sami_muted">#9BB3A5</color>
+</resources>

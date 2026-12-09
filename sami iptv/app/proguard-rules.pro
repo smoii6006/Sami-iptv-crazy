@@ -1,0 +1,3 @@
+-keep class com.google.gson.** { *; }
+-keep class com.sami.iptv.** { *; }
+-dontwarn androidx.media3.**
