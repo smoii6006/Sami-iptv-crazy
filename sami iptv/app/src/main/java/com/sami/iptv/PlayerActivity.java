@@ -73,7 +73,7 @@ public class PlayerActivity extends Activity {
                 }
             }
             @Override public void onPlayerError(PlaybackException error) {
-                status.setText("تعذر تشغيل المصدر: "+error.geterrorCodeName()+" — تحقق من الرابط أو صيغة البث");
+                status.setText("تعذر تشغيل المصدر: "+error.getErrorCodeName()+" — تحقق من الرابط أو صيغة البث");
             }
             @Override public void onPlaybackStateChanged(int state) {
                 if(state==Player.STATE_ENDED) {
