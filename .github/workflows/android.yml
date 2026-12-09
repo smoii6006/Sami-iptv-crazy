@@ -5,8 +5,10 @@ on:
   push:
     branches:
       - main
+
 permissions:
   contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -39,10 +41,12 @@ jobs:
           name: SAMI-IPTV-APK
           path: "sami iptv/app/build/outputs/apk/debug/*.apk"
           if-no-files-found: error
-ِ      - name: Publish Stable APK
+
+      - name: Publish Stable APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-build
           name: SAMI IPTV Latest
           make_latest: true
-          files: sami iptv/app/build/outputs/apk/debug/*.apk
+          overwrite_files: true
+          files: "sami iptv/app/build/outputs/apk/debug/*.apk"
